@@ -1,12 +1,35 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getApiBaseUrl } from "../../lib/auth-config";
+import { getSellerAppUrl } from "../../lib/seller-app-url";
 
-const sellers = [
-	{ name: "Akosua Mensah", city: "Accra", sales: "GH₵ 428.00", status: "New", initials: "AM", tone: "rose" },
-	{ name: "Nana Boateng", city: "Kumasi", sales: "GH₵ 315.50", status: "Active", initials: "NB", tone: "gold" },
-	{ name: "Esi Tawiah", city: "Cape Coast", sales: "GH₵ 284.00", status: "Active", initials: "ET", tone: "blue" },
-];
+type SellerRow = {
+	id: string;
+	businessName?: string;
+	ownerName?: string;
+	joinedAt?: string;
+	totalSales: number;
+	totalEarningsForConnector: number;
+	status: string;
+	isLinkVisitor?: boolean;
+};
+
+type Stats = {
+	totalEarnings: number;
+	pending: number;
+	availableBalance: number;
+	minimumWithdrawalAmount: number;
+	sellersRecruited: number;
+	activeSellers: number;
+	linkClicks: number;
+	totalNetworkSales: number;
+	totalReferrals: number;
+};
+
+type EarningsPoint = { date: string; amount: number };
+
+const money = (value: number) => value.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function Icon({ name }: { name: string }) {
 	const paths: Record<string, React.ReactNode> = {
@@ -83,42 +106,80 @@ export default function DashboardPage() {
 	const [tab, setTab] = useState("Home");
 	const [period, setPeriod] = useState("Week");
 	const [modal, setModal] = useState<string | null>(null);
-	const [name, setName] = useState("Ama");
+	const [name, setName] = useState("Connector");
+	const [avatar, setAvatar] = useState("CN");
+	const [sellers, setSellers] = useState<SellerRow[]>([]);
+	const [stats, setStats] = useState<Stats | null>(null);
+	const [earnings, setEarnings] = useState<EarningsPoint[]>([]);
+	const [inviteLink, setInviteLink] = useState("");
+	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
 		const restoreSession = async () => {
 			const token = localStorage.getItem("connector_token");
+			if (!token) { location.href = "/signin"; return; }
 			try {
-				const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE || "https://koombo-back.onrender.com"}/api/connectors/auth/me`, {
+				const response = await fetch(`${getApiBaseUrl()}/api/connectors/auth/me`, {
 					credentials: "include",
-					headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+					headers: { Authorization: `Bearer ${token}` },
 				});
-				if (!response.ok) {
-					location.href = "/signin";
-					return;
-				}
+				if (!response.ok) { location.href = "/signin"; return; }
 				const data = await response.json().catch(() => null);
 				const profile = data?.connector || data?.profile || data?.user;
-				if (profile?.status && profile.status !== "active") {
-					location.href = "/signin";
-					return;
-				}
+				if (profile?.status && profile.status !== "active") { location.href = "/signin"; return; }
 				const fullName = profile?.fullName || profile?.name || "Koombo Connector";
 				setName(fullName.split(" ")[0]);
+				setAvatar(fullName.split(" ").map((part: string) => part[0]).join("").slice(0, 2).toUpperCase() || "CN");
 				const connectorId = profile?.id || profile?._id;
 				if (connectorId) localStorage.setItem("connector_id", String(connectorId));
 				localStorage.setItem("koombo_connector_session", JSON.stringify({ name: fullName, email: profile?.email || "", connectorId }));
+				if (profile?.referralCode) {
+					const sellerUrl = getSellerAppUrl(`/seller/setup?ref=${encodeURIComponent(profile.referralCode)}`);
+					const link = sellerUrl.startsWith("http") ? sellerUrl : `${window.location.origin}${sellerUrl}`;
+					setInviteLink(link);
+					localStorage.setItem("koombo_connector_referral_link", link);
+				}
 			} catch {
-				const session = JSON.parse(localStorage.getItem("koombo_connector_session") || "{}");
-				if (!session.connectorId || !token) location.href = "/signin";
-				else if (session.name) setName(session.name.split(" ")[0]);
+				location.href = "/signin";
 			}
 		};
 		void restoreSession();
 	}, []);
 
+	useEffect(() => {
+		const fetchData = async () => {
+			const token = localStorage.getItem("connector_token");
+			const connectorId = localStorage.getItem("connector_id");
+			if (!token || !connectorId) return;
+			setLoading(true);
+			const headers = { Authorization: `Bearer ${token}` };
+			const range = period === "Week" ? "7d" : period === "Month" ? "30d" : "365d";
+			try {
+				const [sellersResponse, statsResponse, analyticsResponse] = await Promise.all([
+					fetch(`${getApiBaseUrl()}/api/connectors/${connectorId}/recruited-sellers`, { headers }),
+					fetch(`${getApiBaseUrl()}/api/connectors/${connectorId}/stats`, { headers }),
+					fetch(`${getApiBaseUrl()}/api/connectors/${connectorId}/analytics?range=${range}`, { headers }),
+				]);
+				const [sellersData, statsData, analyticsData] = await Promise.all([
+					sellersResponse.json().catch(() => null),
+					statsResponse.json().catch(() => null),
+					analyticsResponse.json().catch(() => null),
+				]);
+				if (sellersData?.success) setSellers(sellersData.sellers || []);
+				if (statsData?.success) setStats(statsData.stats);
+				if (analyticsData?.success) setEarnings(analyticsData.data?.earningsByDate || []);
+			} catch (error) {
+				console.error("Unable to load connector dashboard:", error);
+			} finally {
+				setLoading(false);
+			}
+		};
+		void fetchData();
+	}, [period]);
+
 	function copyLink() {
-		navigator.clipboard?.writeText("https://koombo.com/join/ama");
+		if (!inviteLink) { setModal("Create or open an invite link first"); return; }
+		void navigator.clipboard?.writeText(inviteLink);
 		setModal("Invite link copied!");
 	}
 
@@ -190,7 +251,7 @@ export default function DashboardPage() {
 							<span />
 						</button>
 						<button className="avatar-button" aria-label="Profile">
-							AM
+							{avatar}
 						</button>
 					</div>
 				</header>
@@ -201,17 +262,17 @@ export default function DashboardPage() {
 							<div className="balance-top">
 								<div>
 									<span>Available balance</span>
-									<strong>GH₵ 1,284.50</strong>
+									<strong>GH₵ {stats?.availableBalance ? money(stats.availableBalance) : "0.00"}</strong>
 								</div>
-								<button onClick={() => setModal("Withdrawal request started")}>Withdraw</button>
+								<button onClick={() => { location.href = "/withdraw"; }}>Withdraw</button>
 							</div>
 							<div className="balance-bottom">
 								<div>
 									<span>This month</span>
-									<b>GH₵ 542.80</b>
+									<b>GH₵ {stats?.totalEarnings ? money(stats.totalEarnings) : "0.00"}</b>
 								</div>
 								<div className="growth">
-									<span>↗</span> +18.2%
+									<span>•</span> Live
 								</div>
 							</div>
 						</section>
@@ -221,7 +282,7 @@ export default function DashboardPage() {
 								<h2>Quick actions</h2>
 							</div>
 							<div className="quick-actions">
-								<button onClick={() => setModal("Invite a seller — share a signup code")}>
+								<button onClick={() => { location.href = "/invite-sellers"; }}>
 									<span className="action-icon lavender">
 										<Icon name="userplus" />
 									</span>
@@ -261,23 +322,19 @@ export default function DashboardPage() {
 								<div className="earnings-summary">
 									<div>
 										<span>Total earnings</span>
-										<strong>GH₵ 542.80</strong>
+										<strong>GH₵ {stats?.totalEarnings ? money(stats.totalEarnings) : "0.00"}</strong>
 									</div>
-									<b>+18.2%</b>
+									<b>{earnings.reduce((sum, point) => sum + point.amount, 0) > 0 ? "Live" : "No earnings yet"}</b>
 								</div>
-								<div className="chart" aria-label={`${period} earnings chart`}>
-									<div className="gridlines">
-										<i />
-										<i />
-										<i />
-										<i />
-									</div>
-									{[42, 56, 48, 72, 63, 88, 78].map((height, i) => (
-										<div className="bar-wrap" key={i}>
-											<div className={i === 5 ? "bar active" : "bar"} style={{ height: `${height}%` }} />
-											<span>{["M", "T", "W", "T", "F", "S", "S"][i]}</span>
-										</div>
-									))}
+								<div className="earnings-chart">
+									{earnings.map((point, i) => {
+										const max = Math.max(...earnings.map((item) => item.amount), 1);
+										const height = Math.max(4, (point.amount / max) * 100);
+										return <div className="bar-wrap" key={point.date}>
+											<div className={i === earnings.length - 1 ? "bar active" : "bar"} style={{ height: `${height}%` }} />
+											<span>{new Date(`${point.date}T00:00:00`).toLocaleDateString("en-GH", { weekday: "narrow" })}</span>
+										</div>;
+									})}
 								</div>
 							</div>
 						</section>
@@ -285,24 +342,18 @@ export default function DashboardPage() {
 						<section className="stats-row">
 							<div>
 								<span>Invitations</span>
-								<strong>24</strong>
-								<small>
-									<b>+6</b> this month
-								</small>
+								<strong>{stats?.totalReferrals || 0}</strong>
+								<small>{stats?.linkClicks || 0} link clicks</small>
 							</div>
 							<div>
 								<span>Active sellers</span>
-								<strong>8</strong>
-								<small>
-									<b>+2</b> this month
-								</small>
+								<strong>{stats?.activeSellers || 0}</strong>
+								<small>{stats?.sellersRecruited || 0} recruited</small>
 							</div>
 							<div>
-								<span>Sales</span>
-								<strong>47</strong>
-								<small>
-									<b>+12</b> this month
-								</small>
+								<span>Network sales</span>
+								<strong>GH₵ {money(stats?.totalNetworkSales || 0)}</strong>
+								<small>Sold item value</small>
 							</div>
 						</section>
 
@@ -312,16 +363,18 @@ export default function DashboardPage() {
 								<button onClick={() => setTab("Sellers")}>View all</button>
 							</div>
 							<div className="sales-list">
+								{loading && sellers.length === 0 && <p className="section-lead">Loading your network…</p>}
+								{!loading && sellers.length === 0 && <p className="section-lead">No sellers or link visits yet.</p>}
 								{sellers.map((seller) => (
-									<article key={seller.name}>
-										<div className={`seller-avatar ${seller.tone}`}>{seller.initials}</div>
+									<article key={seller.id}>
+										<div className={`seller-avatar ${seller.status === "Active" ? "green" : "red"}`}>{seller.ownerName?.charAt(0)}</div>
 										<div className="seller-info">
-											<strong>{seller.name}</strong>
+											<strong>{seller.ownerName}</strong>
 											<span>
-												{seller.city} · {seller.status}
+												{seller.businessName} · {seller.status}
 											</span>
 										</div>
-										<b>{seller.sales}</b>
+										<b>GH₵ {money(seller.totalEarningsForConnector)}</b>
 									</article>
 								))}
 							</div>
@@ -335,17 +388,12 @@ export default function DashboardPage() {
 						<h1>{tab}</h1>
 						{tab === "Links" && (
 							<>
-								<p className="section-lead">Your active sharing links</p>
+								<p className="section-lead">Your active sharing link</p>
 								<div className="simple-list">
 									<article>
-										<b>Summer essentials</b>
-										<span>128 views · 14 sales</span>
-										<button onClick={copyLink}>Copy</button>
-									</article>
-									<article>
-										<b>Kitchen deals</b>
-										<span>64 views · 6 sales</span>
-										<button onClick={copyLink}>Copy</button>
+										<b>{inviteLink ? "Seller invite link" : "Invite link not available"}</b>
+										<span>{stats?.linkClicks || 0} link clicks · {stats?.totalReferrals || 0} referrals</span>
+										<button onClick={copyLink} disabled={!inviteLink}>Copy</button>
 									</article>
 								</div>
 							</>
@@ -356,13 +404,13 @@ export default function DashboardPage() {
 						{tab === "Sellers" && (
 							<div className="sales-list panel-list">
 								{sellers.map((s) => (
-									<article key={s.name}>
-										<div className={`seller-avatar ${s.tone}`}>{s.initials}</div>
+									<article key={s.id}>
+										<div className={`seller-avatar ${s.status === "Active" ? "green" : "red"}`}>{s.ownerName?.charAt(0)}</div>
 										<div className="seller-info">
-											<strong>{s.name}</strong>
-											<span>{s.city}</span>
+											<strong>{s.ownerName}</strong>
+											<span>{s.businessName}</span>
 										</div>
-										<b>{s.sales}</b>
+										<b>GH₵ {money(s.totalEarningsForConnector)}</b>
 									</article>
 								))}
 							</div>
@@ -372,22 +420,9 @@ export default function DashboardPage() {
 								<div className="earnings-summary">
 									<div>
 										<span>Total earnings</span>
-										<strong>GH₵ 542.80</strong>
+										<strong>GH₵ {stats?.totalEarnings ? money(stats.totalEarnings) : "0.00"}</strong>
 									</div>
-									<b>+18.2%</b>
-								</div>
-								<div className="chart">
-									<div className="gridlines">
-										<i />
-										<i />
-										<i />
-										<i />
-									</div>
-									{[42, 56, 48, 72, 63, 88, 78].map((h, i) => (
-										<div className="bar-wrap" key={i}>
-											<div className="bar" style={{ height: `${h}%` }} />
-										</div>
-									))}
+									<b>{earnings.reduce((sum, point) => sum + point.amount, 0) > 0 ? "Live" : "No earnings yet"}</b>
 								</div>
 							</section>
 						)}
