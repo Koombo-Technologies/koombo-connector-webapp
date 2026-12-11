@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import GoogleButton from "../components/GoogleButton";
 import { getApiBaseUrl } from "../../lib/auth-config";
-import { saveConnectorSession } from "../../lib/connector-session";
 
 type AuthResponse = {
   token?: string;
   id?: string;
-  connector?: { _id?: string; id?: string; fullName?: string; name?: string; email?: string; mobileMoneyNumber?: string; mobileMoneyNetwork?: string };
+  connector?: { _id?: string; fullName?: string; email?: string };
   user?: { id?: string; _id?: string; name?: string; fullName?: string; email?: string };
   profile?: { id?: string; _id?: string; name?: string; fullName?: string; email?: string };
   error?: string;
@@ -25,17 +24,14 @@ export default function SignInPage() {
   const submissionLock = useRef(false);
 
   function finishSignIn(data: AuthResponse) {
-    const profile = data.user || data.profile || data.connector;
+    const profile = data.user || data.profile;
     const connectorId = data.connector?._id || profile?.id || profile?._id || data.id;
     if (!data.token || !connectorId) throw new Error("Sign-in succeeded, but the server did not return a connector account.");
-    const connectorProfile = {
-      id: String(connectorId),
-      fullName: data.connector?.fullName || profile?.fullName || profile?.name || "Koombo Connector",
-      email: data.connector?.email || profile?.email || "",
-      mobileMoneyNumber: (profile as any)?.mobileMoneyNumber,
-      mobileMoneyNetwork: (profile as any)?.mobileMoneyNetwork,
-    };
-    if (!saveConnectorSession(connectorProfile, data.token)) throw new Error("Unable to save the connector session.");
+    const name = data.connector?.fullName || profile?.fullName || profile?.name || "Koombo Connector";
+    const email = data.connector?.email || profile?.email || "";
+    localStorage.setItem("connector_token", data.token);
+    localStorage.setItem("connector_id", String(connectorId));
+    localStorage.setItem("koombo_connector_session", JSON.stringify({ name, email, connectorId }));
     router.replace("/dashboard");
   }
 

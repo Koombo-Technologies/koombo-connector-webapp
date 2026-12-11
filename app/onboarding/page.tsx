@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Poppins } from "next/font/google";
 
 /*
   Setup
@@ -11,8 +10,6 @@ import { Poppins } from "next/font/google";
   2. Put the three JSON files in /public/lottie/
        onboarding-network.json, onboarding-share.json, onboarding-earn.json
 */
-
-const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], display: "swap" });
 
 // lottie-web needs the browser, so it is loaded on the client only
 const Lottie = dynamic(
@@ -150,7 +147,7 @@ export default function OnboardingPage() {
   const animation = data[slide.src];
 
   return (
-    <main className={`${poppins.className} ob`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <main className="ob" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <style>{css}</style>
 
       <div className="ob-bg" aria-hidden="true">

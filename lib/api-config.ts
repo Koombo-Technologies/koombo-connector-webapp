@@ -1,6 +1,4 @@
-const DEFAULT_API_BASE = process.env.NODE_ENV === 'development'
-  ? 'http://localhost:5000'
-  : 'https://koombo-back.onrender.com';
+const DEFAULT_API_BASE = 'https://koombo-back.onrender.com';
 
 function normalizeApiBase(value?: string): string {
   return String(value || DEFAULT_API_BASE)

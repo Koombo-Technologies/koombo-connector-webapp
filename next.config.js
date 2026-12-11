@@ -5,9 +5,9 @@ const nextConfig = {
       bodySizeLimit: '10mb',
     },
   },
-  outputFileTracingRoot: require('path').resolve(__dirname, '../..'),
+  outputFileTracingRoot: __dirname,
   turbopack: {
-    root: require('path').resolve(__dirname, '../..'),
+    root: __dirname,
   },
   async redirects() {
     return [

@@ -1,44 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { getApiBaseUrl } from "../../lib/auth-config";
-import { getSellerAppUrl } from "../../lib/seller-app-url";
 
-type DashboardStats = {
-	availableBalance: number;
-	totalEarnings: number;
-	pending: number;
-	minimumWithdrawalAmount: number;
-	sellersRecruited: number;
-	activeSellers: number;
-	totalReferrals: number;
-	linkClicks: number;
-	totalNetworkSales: number;
-};
-
-type RecruitedSeller = {
-	id: string;
-	businessName: string;
-	ownerName: string;
-	joinedAt: string;
-	totalSales: number;
-	totalEarningsForConnector: number;
-	status: string;
-	isLinkVisitor?: boolean;
-};
-
-const emptyStats: DashboardStats = {
-	availableBalance: 0,
-	totalEarnings: 0,
-	pending: 0,
-	minimumWithdrawalAmount: 100,
-	sellersRecruited: 0,
-	activeSellers: 0,
-	totalReferrals: 0,
-	linkClicks: 0,
-	totalNetworkSales: 0,
-};
+const sellers = [
+	{ name: "Akosua Mensah", city: "Accra", sales: "GH₵ 428.00", status: "New", initials: "AM", tone: "rose" },
+	{ name: "Nana Boateng", city: "Kumasi", sales: "GH₵ 315.50", status: "Active", initials: "NB", tone: "gold" },
+	{ name: "Esi Tawiah", city: "Cape Coast", sales: "GH₵ 284.00", status: "Active", initials: "ET", tone: "blue" },
+];
 
 function Icon({ name }: { name: string }) {
 	const paths: Record<string, React.ReactNode> = {
@@ -112,136 +80,53 @@ function Icon({ name }: { name: string }) {
 }
 
 export default function DashboardPage() {
-	const router = useRouter();
 	const [tab, setTab] = useState("Home");
 	const [period, setPeriod] = useState("Week");
 	const [modal, setModal] = useState<string | null>(null);
-	const [name, setName] = useState("Koombo Connector");
-	const [stats, setStats] = useState<DashboardStats>(emptyStats);
-	const [recruitedSellers, setRecruitedSellers] = useState<RecruitedSeller[]>([]);
-	const [referralCode, setReferralCode] = useState("");
-	const [dataLoading, setDataLoading] = useState(true);
+	const [name, setName] = useState("Ama");
 
 	useEffect(() => {
 		const restoreSession = async () => {
 			const token = localStorage.getItem("connector_token");
-			if (!token) {
-				location.replace("/signin");
-				return;
-			}
 			try {
-				const response = await fetch(`${getApiBaseUrl()}/api/connectors/auth/me`, {
+				const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE || "https://koombo-back.onrender.com"}/api/connectors/auth/me`, {
 					credentials: "include",
 					headers: token ? { Authorization: `Bearer ${token}` } : undefined,
 				});
 				if (!response.ok) {
-					const cached = JSON.parse(localStorage.getItem("koombo_connector_session") || "{}");
-					if (cached.name) setName(cached.name.split(" ")[0]);
+					location.href = "/signin";
 					return;
 				}
 				const data = await response.json().catch(() => null);
 				const profile = data?.connector || data?.profile || data?.user;
-				if (profile?.status && profile.status !== "active") return;
+				if (profile?.status && profile.status !== "active") {
+					location.href = "/signin";
+					return;
+				}
 				const fullName = profile?.fullName || profile?.name || "Koombo Connector";
 				setName(fullName.split(" ")[0]);
 				const connectorId = profile?.id || profile?._id;
 				if (connectorId) localStorage.setItem("connector_id", String(connectorId));
-				setReferralCode(profile?.referralCode || "");
-				localStorage.setItem("koombo_connector_session", JSON.stringify({
-					name: fullName,
-					email: profile?.email || "",
-					connectorId,
-					mobileMoneyNumber: profile?.mobileMoneyNumber || "",
-					mobileMoneyNetwork: profile?.mobileMoneyNetwork || "",
-					referralCode: profile?.referralCode || "",
-				}));
-
-				if (connectorId) {
-					const headers = { Authorization: `Bearer ${token}` };
-					const [statsResponse, sellersResponse] = await Promise.all([
-						fetch(`${getApiBaseUrl()}/api/connectors/${encodeURIComponent(String(connectorId))}/stats`, { credentials: "include", headers }),
-						fetch(`${getApiBaseUrl()}/api/connectors/${encodeURIComponent(String(connectorId))}/recruited-sellers`, { credentials: "include", headers }),
-					]);
-					if (statsResponse.ok) {
-						const statsData = await statsResponse.json().catch(() => null);
-						if (statsData?.stats) setStats({ ...emptyStats, ...statsData.stats });
-					}
-					if (sellersResponse.ok) {
-						const sellersData = await sellersResponse.json().catch(() => null);
-						setRecruitedSellers(Array.isArray(sellersData?.sellers) ? sellersData.sellers : []);
-					}
-				}
-				setDataLoading(false);
+				localStorage.setItem("koombo_connector_session", JSON.stringify({ name: fullName, email: profile?.email || "", connectorId }));
 			} catch {
 				const session = JSON.parse(localStorage.getItem("koombo_connector_session") || "{}");
-				if (session.name) setName(session.name.split(" ")[0]);
+				if (!session.connectorId || !token) location.href = "/signin";
+				else if (session.name) setName(session.name.split(" ")[0]);
 			}
 		};
 		void restoreSession();
 	}, []);
 
-	useEffect(() => {
-		const code = new URLSearchParams(window.location.search).get("referredByCode");
-		if (code) {
-			setModal("Referral code applied! You can now sign up sellers.");
-			setReferralCode(code);
-			navigator.clipboard?.writeText(
-				`${window.location.origin}/signup?referredByCode=${encodeURIComponent(code)}`
-			);
-		}
-	}, []);
-
-	useEffect(() => {
-		const requestedTab = new URLSearchParams(window.location.search).get("tab");
-		if (["Home", "Links", "Sellers", "Earnings"].includes(requestedTab || "")) {
-			setTab(requestedTab as string);
-		}
-	}, []);
-
-	function getSellerInviteLink() {
-		if (!referralCode) return "";
-		const sellerPath = getSellerAppUrl(`/seller/setup?ref=${encodeURIComponent(referralCode)}`);
-		if (sellerPath.startsWith("http")) return sellerPath;
-		return typeof window === "undefined" ? sellerPath : `${window.location.origin}${sellerPath}`;
-	}
-
 	function copyLink() {
-		const link = getSellerInviteLink();
-		if (!link) {
-			setModal("Your referral code is still loading.");
-			return;
-		}
-		void navigator.clipboard?.writeText(link);
-		setModal("Seller invite link copied!");
-	}
-
-	function money(value: number) {
-		return `GH₵ ${Number(value || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-	}
-
-	function initials(value: string) {
-		return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "KO";
-	}
-
-	function navigateDashboardTab(item: string) {
-		if (item === "Home") {
-			router.push("/dashboard");
-			setTab("Home");
-			return;
-		}
-		if (item === "Links") {
-			router.push("/invite-sellers");
-			return;
-		}
-		router.push(`/dashboard?tab=${encodeURIComponent(item)}`);
-		setTab(item);
+		navigator.clipboard?.writeText("https://koombo.com/join/ama");
+		setModal("Invite link copied!");
 	}
 
 	return (
 		<main className="dashboard-page">
 			<aside className="desktop-side">
 				<div className="side-brand">
-					<img src="/logo.png" alt="Koombo" />
+					<span className="brand-mark">K</span>
 					<div>
 						<strong>Koombo</strong>
 						<small>CONNECTOR</small>
@@ -252,7 +137,7 @@ export default function DashboardPage() {
 						<button
 							key={item}
 							className={tab === item ? "active" : ""}
-							onClick={() => navigateDashboardTab(item)}
+							onClick={() => setTab(item)}
 						>
 							<Icon
 								name={
@@ -273,7 +158,7 @@ export default function DashboardPage() {
 					className="signout"
 					onClick={async () => {
 						try {
-							await fetch(`${getApiBaseUrl()}/api/connectors/auth/logout`, {
+							await fetch(`${process.env.NEXT_PUBLIC_API_BASE || "https://koombo-back.onrender.com"}/api/connectors/auth/logout`, {
 								method: "POST",
 								credentials: "include",
 							});
@@ -299,31 +184,34 @@ export default function DashboardPage() {
 						<button
 							className="notification"
 							aria-label="Notifications"
-							onClick={() => router.push("/notifications")}
+							onClick={() => setModal("You're all caught up!")}
 						>
 							<Icon name="bell" />
 							<span />
 						</button>
-						<button className="avatar-button" aria-label="Profile" onClick={() => router.push("/profile")}>
-							{initials(name)}
+						<button className="avatar-button" aria-label="Profile">
+							AM
 						</button>
 					</div>
 				</header>
 
 				{tab === "Home" && (
 					<div className="dashboard-content">
-						<section className="balance-card" role="link" tabIndex={0} onClick={() => router.push("/withdraw")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") router.push("/withdraw"); }}>
+						<section className="balance-card">
 							<div className="balance-top">
 								<div>
 									<span>Available balance</span>
-									<strong>{money(stats.availableBalance)}</strong>
+									<strong>GH₵ 1,284.50</strong>
 								</div>
-								<button onClick={() => router.push("/withdraw")}>Withdraw</button>
+								<button onClick={() => setModal("Withdrawal request started")}>Withdraw</button>
 							</div>
 							<div className="balance-bottom">
 								<div>
 									<span>This month</span>
-									<b>{money(stats.totalEarnings)}</b>
+									<b>GH₵ 542.80</b>
+								</div>
+								<div className="growth">
+									<span>↗</span> +18.2%
 								</div>
 							</div>
 						</section>
@@ -333,19 +221,19 @@ export default function DashboardPage() {
 								<h2>Quick actions</h2>
 							</div>
 							<div className="quick-actions">
-								<button onClick={() => router.push("/invite-sellers")}>
+								<button onClick={() => setModal("Invite a seller — share a signup code")}>
 									<span className="action-icon lavender">
 										<Icon name="userplus" />
 									</span>
 									<b>Invite sellers</b>
 								</button>
-								<button className="create-link-disabled" disabled aria-disabled="true">
+								<button onClick={() => setModal("Product picker opened")}>
 									<span className="action-icon peach">
 										<Icon name="share" />
 									</span>
 									<b>Share products</b>
 								</button>
-								<button className="create-link-disabled" disabled aria-disabled="true">
+								<button onClick={copyLink}>
 									<span className="action-icon mint">
 										<Icon name="link" />
 									</span>
@@ -373,8 +261,9 @@ export default function DashboardPage() {
 								<div className="earnings-summary">
 									<div>
 										<span>Total earnings</span>
-										<strong>{money(stats.totalEarnings)}</strong>
+										<strong>GH₵ 542.80</strong>
 									</div>
+									<b>+18.2%</b>
 								</div>
 								<div className="chart" aria-label={`${period} earnings chart`}>
 									<div className="gridlines">
@@ -383,10 +272,12 @@ export default function DashboardPage() {
 										<i />
 										<i />
 									</div>
-									<div className="bar-wrap">
-										<div className="bar active" style={{ height: stats.totalEarnings > 0 ? "100%" : "4px" }} />
-										<span>Earnings</span>
-									</div>
+									{[42, 56, 48, 72, 63, 88, 78].map((height, i) => (
+										<div className="bar-wrap" key={i}>
+											<div className={i === 5 ? "bar active" : "bar"} style={{ height: `${height}%` }} />
+											<span>{["M", "T", "W", "T", "F", "S", "S"][i]}</span>
+										</div>
+									))}
 								</div>
 							</div>
 						</section>
@@ -394,37 +285,45 @@ export default function DashboardPage() {
 						<section className="stats-row">
 							<div>
 								<span>Invitations</span>
-								<strong>{stats.totalReferrals}</strong>
+								<strong>24</strong>
+								<small>
+									<b>+6</b> this month
+								</small>
 							</div>
 							<div>
 								<span>Active sellers</span>
-								<strong>{stats.activeSellers}</strong>
-								<small>{stats.sellersRecruited} recruited in total</small>
+								<strong>8</strong>
+								<small>
+									<b>+2</b> this month
+								</small>
 							</div>
 							<div>
 								<span>Sales</span>
-								<strong>{stats.totalNetworkSales}</strong>
-								<small>Network sales value</small>
+								<strong>47</strong>
+								<small>
+									<b>+12</b> this month
+								</small>
 							</div>
 						</section>
 
 						<section className="recent-section">
 							<div className="section-heading">
 								<h2>Recent sales</h2>
-								<button onClick={() => navigateDashboardTab("Sellers")}>View all</button>
+								<button onClick={() => setTab("Sellers")}>View all</button>
 							</div>
 							<div className="sales-list">
-								{recruitedSellers.slice(0, 3).map((seller) => (
-									<article key={seller.id}>
-										<div className="seller-avatar lavender">{initials(seller.ownerName || seller.businessName)}</div>
+								{sellers.map((seller) => (
+									<article key={seller.name}>
+										<div className={`seller-avatar ${seller.tone}`}>{seller.initials}</div>
 										<div className="seller-info">
-											<strong>{seller.businessName || seller.ownerName || "Koombo seller"}</strong>
-											<span>{seller.ownerName || "Seller"} · {seller.status}</span>
+											<strong>{seller.name}</strong>
+											<span>
+												{seller.city} · {seller.status}
+											</span>
 										</div>
-										<b>{money(seller.totalEarningsForConnector)}</b>
+										<b>{seller.sales}</b>
 									</article>
 								))}
-								{recruitedSellers.length === 0 && <p className="section-lead">No recruited sellers yet.</p>}
 							</div>
 						</section>
 					</div>
@@ -439,8 +338,13 @@ export default function DashboardPage() {
 								<p className="section-lead">Your active sharing links</p>
 								<div className="simple-list">
 									<article>
-										<b>{referralCode ? `Referral ${referralCode}` : "Referral link"}</b>
-										<span>{stats.linkClicks} link visits</span>
+										<b>Summer essentials</b>
+										<span>128 views · 14 sales</span>
+										<button onClick={copyLink}>Copy</button>
+									</article>
+									<article>
+										<b>Kitchen deals</b>
+										<span>64 views · 6 sales</span>
 										<button onClick={copyLink}>Copy</button>
 									</article>
 								</div>
@@ -451,14 +355,14 @@ export default function DashboardPage() {
 						</p>
 						{tab === "Sellers" && (
 							<div className="sales-list panel-list">
-								{recruitedSellers.map((seller) => (
-									<article key={seller.id}>
-										<div className="seller-avatar lavender">{initials(seller.ownerName || seller.businessName)}</div>
+								{sellers.map((s) => (
+									<article key={s.name}>
+										<div className={`seller-avatar ${s.tone}`}>{s.initials}</div>
 										<div className="seller-info">
-											<strong>{seller.businessName || seller.ownerName || "Koombo seller"}</strong>
-											<span>{seller.ownerName || "Seller"} · {seller.status}</span>
+											<strong>{s.name}</strong>
+											<span>{s.city}</span>
 										</div>
-										<b>{money(seller.totalEarningsForConnector)}</b>
+										<b>{s.sales}</b>
 									</article>
 								))}
 							</div>
@@ -468,8 +372,9 @@ export default function DashboardPage() {
 								<div className="earnings-summary">
 									<div>
 										<span>Total earnings</span>
-										<strong>{money(stats.totalEarnings)}</strong>
+										<strong>GH₵ 542.80</strong>
 									</div>
+									<b>+18.2%</b>
 								</div>
 								<div className="chart">
 									<div className="gridlines">
@@ -478,6 +383,11 @@ export default function DashboardPage() {
 										<i />
 										<i />
 									</div>
+									{[42, 56, 48, 72, 63, 88, 78].map((h, i) => (
+										<div className="bar-wrap" key={i}>
+											<div className="bar" style={{ height: `${h}%` }} />
+										</div>
+									))}
 								</div>
 							</section>
 						)}
@@ -489,7 +399,7 @@ export default function DashboardPage() {
 						<button
 							key={item}
 							className={tab === item ? "active" : ""}
-							onClick={() => navigateDashboardTab(item)}
+							onClick={() => setTab(item)}
 						>
 							<Icon
 								name={
