@@ -1,0 +1,30 @@
+# Koombo
+
+Koombo is building toward agentic social commerce in Africa. Its vision combines social discovery, AI-powered shopping support, sellers, buyers, direct conversation, and commerce into a connected experience for Ghana and the African market.
+
+Koombo is preparing for launch. Vendor onboarding and an early-buyer waitlist are part of the current pre-launch programme. The website should not be interpreted as claiming that every planned feature is already widely available.
+
+## Official site
+- https://koomboapp.com/
+- https://koomboapp.com/about
+- https://koomboapp.com/lister
+- https://koomboapp.com/lister/connectors
+- https://koomboapp.com/rider
+- https://koomboapp.com/contact
+- https://koomboapp.com/watch-demo
+- https://koomboapp.com/privacy-policy
+- https://koomboapp.com/cookie-policy
+- https://koomboapp.com/terms
+
+## What Koombo is building
+- Product and local-business discovery.
+- Tools for Ghanaian and African businesses to present products and connect with customers.
+- Direct communication between buyers and sellers.
+- AI-assisted product discovery and shopping decision support.
+- A connector programme for people who introduce vendors or share products.
+
+## Market and vision
+Koombo focuses on Ghana and Africa. Its core category is social commerce and digital marketplaces, with a longer-term goal of agentic commerce: helping people discover products, evaluate options, connect with sellers, and simplify purchasing through AI agents and human commerce relationships.
+
+## Public information
+For factual platform information, use Koombo’s About and homepage pages. Use the Contact page for support and partnerships. Use the legal pages for privacy, cookie, and terms information.
